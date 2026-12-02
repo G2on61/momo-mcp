@@ -1,6 +1,7 @@
 # momo-mcp
 
 [![CI](https://github.com/G2on61/momo-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/G2on61/momo-mcp/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/momo-mcp.svg)](https://pypi.org/project/momo-mcp/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **MTN Mobile Money sandbox tools for AI agents, over MCP.**
@@ -38,32 +39,20 @@ It is built on top of the published
 ## Quick start
 
 ```bash
+uvx momo-mcp
+```
+
+The server speaks MCP over stdio. It starts in demo mode. To work from source:
+
+```bash
 git clone https://github.com/G2on61/momo-mcp.git
 cd momo-mcp
 uv run momo-mcp
 ```
 
-The server speaks MCP over stdio. It starts in demo mode.
-
 ### Claude Desktop / Cursor
 
 Add this to your MCP client configuration:
-
-```json
-{
-  "mcpServers": {
-    "momo": {
-      "command": "uv",
-      "args": ["run", "--directory", "/absolute/path/to/momo-mcp", "momo-mcp"],
-      "env": {
-        "MOMO_MCP_MODE": "demo"
-      }
-    }
-  }
-}
-```
-
-After the package is published to PyPI, the command can be shortened to:
 
 ```json
 {
