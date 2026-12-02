@@ -46,7 +46,7 @@ Issues = "https://github.com/G2on61/momo-mcp/issues"
 packages = ["src/momo_mcp"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/momo_mcp", "tests", "examples", "README.md", "SKILL.md", "LICENSE"]
+include = ["src/momo_mcp", "tests", "examples", "server.json", "README.md", "SKILL.md", "LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

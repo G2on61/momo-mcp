@@ -5,6 +5,8 @@
 
 **MTN Mobile Money sandbox tools for AI agents, over MCP.**
 
+<!-- mcp-name: io.github.G2on61/momo-mcp -->
+
 `momo-mcp` lets Claude Code, Cursor, Codex and other MCP clients test MTN MoMo
 flows without reading a 200-page API spec first. It runs in **demo mode by
 default**: no credentials, no network calls, no real money.
