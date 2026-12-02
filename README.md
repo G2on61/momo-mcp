@@ -1,5 +1,8 @@
 # momo-mcp
 
+[![CI](https://github.com/G2on61/momo-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/G2on61/momo-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **MTN Mobile Money sandbox tools for AI agents, over MCP.**
 
 `momo-mcp` lets Claude Code, Cursor, Codex and other MCP clients test MTN MoMo
