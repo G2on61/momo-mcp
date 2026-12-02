@@ -14,7 +14,15 @@ Use the `momo-mcp` tools when the user wants to exercise MTN MoMo flows.
 3. Always keep and show the `reference_id`.
 4. Do not retry a collection request with a new reference id to "make it work".
    First read the status of the existing reference id.
-5. Never ask for or print `MOMO_SUBSCRIPTION_KEY`, `MOMO_API_USER` or
+5. If a live request returns `status: UNKNOWN`, verify the same `reference_id`.
+   Never create a second collection just because the response was lost.
+6. If a request returns `status: FAILED`, do not poll it. Show the error and fix
+   the request first.
+7. Respect `MOMO_MCP_MAX_AMOUNT`; do not split a large payment into multiple
+   requests to bypass the cap.
+8. Live mode is sandbox-only unless the user explicitly enabled
+   `MOMO_MCP_ALLOW_PRODUCTION=1`.
+9. Never ask for or print `MOMO_SUBSCRIPTION_KEY`, `MOMO_API_USER` or
    `MOMO_API_KEY`.
 
 ## Typical flow
@@ -50,6 +58,8 @@ Then read the returned `reference_id` with `momo_get_transaction_status`.
 
 - If a tool says the reference id is unknown, do not invent a status. Create a
   new request only if the user asks.
+- If a live request returns `UNKNOWN`, check the status of the returned
+  `reference_id`; do not create another request.
 - If live mode reports missing credentials, explain which environment variables
   are missing without printing any values.
-- If the API returns an error, show the error and the reference id, and stop.
+- If the API returns `FAILED`, show the error and the reference id, and stop.

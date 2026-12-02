@@ -9,7 +9,8 @@
         "MOMO_TARGET_ENVIRONMENT": "sandbox",
         "MOMO_SUBSCRIPTION_KEY": "replace-me",
         "MOMO_API_USER": "replace-me",
-        "MOMO_API_KEY": "replace-me"
+        "MOMO_API_KEY": "replace-me",
+        "MOMO_MCP_MAX_AMOUNT": "1000.00"
       }
     }
   }

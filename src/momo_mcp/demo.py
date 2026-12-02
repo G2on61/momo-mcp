@@ -52,14 +52,17 @@ def request_collection(
 def get_transaction(reference_id: str) -> dict[str, Any]:
     with _LOCK:
         record = _TRANSACTIONS.get(reference_id)
-    if record is None:
-        return {
-            "reference_id": reference_id,
-            "status": "UNKNOWN",
-            "mode": "demo",
-            "detail": "No demo transaction with this reference id. Create one first.",
-        }
-    return dict(record)
+        if record is None:
+            return {
+                "reference_id": reference_id,
+                "status": "UNKNOWN",
+                "mode": "demo",
+                "detail": "No demo transaction with this reference id. Create one first.",
+            }
+        if record["status"] == "PENDING":
+            record = {**record, "status": "SUCCESSFUL", "updated_at": _now()}
+            _TRANSACTIONS[reference_id] = record
+        return dict(record)
 
 
 def list_transactions() -> list[dict[str, Any]]:

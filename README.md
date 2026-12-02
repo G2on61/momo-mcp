@@ -15,7 +15,9 @@ Ask your agent:
 
 > Create a sandbox collection of 100 EUR for +237650000000, then check its status.
 
-The agent gets a reference id, a PENDING status, and a clear next step.
+The agent gets a reference id, a PENDING status, and a clear next step. The
+first status check moves the demo transaction to SUCCESSFUL so the full flow is
+visible without any network call.
 
 ## Why
 
@@ -110,6 +112,10 @@ export MOMO_TARGET_ENVIRONMENT="sandbox"
 uv run momo-mcp
 ```
 
+Live mode only accepts `MOMO_TARGET_ENVIRONMENT=sandbox`. Any other target is
+refused unless `MOMO_MCP_ALLOW_PRODUCTION=1` is set explicitly. Collection
+amounts are capped by `MOMO_MCP_MAX_AMOUNT`, which defaults to `1000.00`.
+
 Optional variables:
 
 | Variable | Default | Description |
@@ -119,13 +125,20 @@ Optional variables:
 | `MOMO_BASE_URL` | MTN sandbox URL | Override the API base URL. |
 | `MOMO_TIMEOUT` | `30` | Request timeout in seconds. |
 | `MOMO_MAX_RETRIES` | `2` | Retry count for transient failures. |
+| `MOMO_MCP_MAX_AMOUNT` | `1000.00` | Maximum collection amount accepted by this server. |
+| `MOMO_MCP_ALLOW_PRODUCTION` | unset | Must be `1` to allow a non-sandbox target environment. |
 
 ## Security
 
 - Demo mode is the default. It never contacts MTN and never moves money.
-- Live mode only targets the MTN sandbox by default.
+- Live mode refuses non-sandbox targets unless `MOMO_MCP_ALLOW_PRODUCTION=1`.
+- Collection amounts are capped by `MOMO_MCP_MAX_AMOUNT` (default `1000.00`).
 - Secrets are read from environment variables and are never returned by tools.
 - `momo_get_config` reports whether credentials exist, not their values.
+- If a live collection request loses its response, the tool returns the original
+  `reference_id` with `status: UNKNOWN` and tells the agent to verify that
+  reference id instead of creating a second request.
+- A rejected request returns `status: FAILED` and must not be polled.
 - Do not point this server at production without an explicit review of limits,
   approvals, idempotency and audit logging.
 

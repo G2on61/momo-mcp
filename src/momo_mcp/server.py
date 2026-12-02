@@ -9,9 +9,12 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mtn_momo import (
+    APIError,
     Collections,
     Config,
     Disbursements,
+    MoMoError,
+    NetworkError,
     Remittances,
     Transaction,
     new_reference_id,
@@ -21,6 +24,8 @@ from momo_mcp import __version__, demo
 
 SERVER_NAME = "momo-mcp"
 PRODUCTS = ("collections", "disbursements", "remittances")
+SANDBOX_TARGET_ENVIRONMENT = "sandbox"
+DEFAULT_MAX_AMOUNT = "1000.00"
 _CURRENCY_RE = re.compile(r"^[A-Za-z]{3}$")
 _MSISDN_RE = re.compile(r"^\+?\d{6,15}$")
 
@@ -35,8 +40,12 @@ server = MCPServer(
     instructions=(
         "Demo mode is enabled by default and never moves real money. "
         "Set MOMO_MCP_MODE=live plus MOMO_SUBSCRIPTION_KEY, MOMO_API_USER and "
-        "MOMO_API_KEY to call the MTN sandbox. Always show the reference id and "
-        "status returned by a tool. Never invent a successful payment status."
+        "MOMO_API_KEY to call the MTN sandbox. Live mode refuses non-sandbox "
+        "targets unless MOMO_MCP_ALLOW_PRODUCTION=1 is set explicitly. Collection "
+        "amounts are capped by MOMO_MCP_MAX_AMOUNT. Always show the reference id "
+        "and status returned by a tool. If a request returns UNKNOWN, verify that "
+        "reference id instead of creating a second collection. Never invent a "
+        "successful payment status."
     ),
 )
 
@@ -55,12 +64,37 @@ def _product_name() -> str:
     return product
 
 
+def _env_flag(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _allow_production() -> bool:
+    return _env_flag("MOMO_MCP_ALLOW_PRODUCTION")
+
+
+def _max_amount() -> Decimal:
+    raw = os.getenv("MOMO_MCP_MAX_AMOUNT", DEFAULT_MAX_AMOUNT).strip()
+    try:
+        value = Decimal(raw)
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError("MOMO_MCP_MAX_AMOUNT must be a decimal number") from exc
+    if not value.is_finite() or value <= 0:
+        raise ValueError("MOMO_MCP_MAX_AMOUNT must be a finite number greater than zero")
+    return value
+
+
 def _live_config() -> Config:
     env_names = ("MOMO_SUBSCRIPTION_KEY", "MOMO_API_USER", "MOMO_API_KEY")
     missing = [name for name in env_names if not os.getenv(name)]
     if missing:
         raise RuntimeError(f"Live mode needs these environment variables: {', '.join(missing)}")
-    return Config.from_env()
+    config = Config.from_env()
+    if config.target_environment != SANDBOX_TARGET_ENVIRONMENT and not _allow_production():
+        raise RuntimeError(
+            "Live mode refuses non-sandbox targets. Set MOMO_MCP_ALLOW_PRODUCTION=1 "
+            "only after reviewing transaction limits and approval controls."
+        )
+    return config
 
 
 def _live_product(config: Config) -> Any:
@@ -79,6 +113,9 @@ def _validate_amount(amount: str) -> str:
         raise ValueError("amount must be a decimal number, for example '100.00'") from exc
     if not value.is_finite() or value <= 0:
         raise ValueError("amount must be a finite number greater than zero")
+    maximum = _max_amount()
+    if value > maximum:
+        raise ValueError(f"amount exceeds MOMO_MCP_MAX_AMOUNT ({maximum})")
     return str(amount)
 
 
@@ -119,6 +156,8 @@ def momo_get_config() -> dict[str, Any]:
         "product": product,
         "target_environment": os.getenv("MOMO_TARGET_ENVIRONMENT", "sandbox"),
         "live_ready": live_ready,
+        "production_allowed": _allow_production(),
+        "max_amount": str(_max_amount()),
         "demo_by_default": True,
     }
 
@@ -151,8 +190,12 @@ def momo_get_balance(currency: str = "EUR") -> dict[str, Any]:
     currency = _validate_currency(currency)
     if _mode() == "demo":
         return demo.balance(currency)
-    result = _live_product(_live_config()).balance()
-    return dict(result)
+    result = dict(_live_product(_live_config()).balance())
+    result["requested_currency"] = currency
+    actual_currency = str(result.get("currency", "")).upper()
+    if actual_currency and actual_currency != currency:
+        result["currency_mismatch"] = True
+    return result
 
 
 @server.tool(description="Check whether a mobile money number is active for the active product.")
@@ -202,23 +245,67 @@ def momo_request_collection(
             "next_step": "Call momo_get_transaction_status with this reference_id.",
         }
 
-    product = _live_product(_live_config())
-    product.request_to_pay(
-        reference_id=reference_id,
-        amount=amount,
-        currency=currency,
-        external_id=external_id,
-        msisdn=payer_msisdn,
-        payer_message=payer_message,
-        payee_note=payee_note,
-    )
-    return {
+    result: dict[str, Any] = {
         "reference_id": reference_id,
-        "status": "PENDING",
         "amount": amount,
         "currency": currency,
         "external_id": external_id,
         "mode": "live",
+    }
+    try:
+        product = _live_product(_live_config())
+        product.request_to_pay(
+            reference_id=reference_id,
+            amount=amount,
+            currency=currency,
+            external_id=external_id,
+            msisdn=payer_msisdn,
+            payer_message=payer_message,
+            payee_note=payee_note,
+        )
+    except APIError as exc:
+        if exc.status_code < 500 and exc.status_code not in {408, 409, 429}:
+            return {
+                **result,
+                "status": "FAILED",
+                "error": str(exc),
+                "next_step": (
+                    "The request was rejected before acceptance. "
+                    "Fix the error before retrying."
+                ),
+            }
+        return {
+            **result,
+            "status": "UNKNOWN",
+            "error": str(exc),
+            "next_step": (
+                "Do not create another collection. Call momo_get_transaction_status "
+                "with this reference_id first."
+            ),
+        }
+    except NetworkError as exc:
+        return {
+            **result,
+            "status": "UNKNOWN",
+            "error": type(exc).__name__,
+            "next_step": (
+                "Do not create another collection. Call momo_get_transaction_status "
+                "with this reference_id first."
+            ),
+        }
+    except MoMoError as exc:
+        return {
+            **result,
+            "status": "UNKNOWN",
+            "error": type(exc).__name__,
+            "next_step": (
+                "Do not create another collection. Call momo_get_transaction_status "
+                "with this reference_id first."
+            ),
+        }
+    return {
+        **result,
+        "status": "PENDING",
         "next_step": "Call momo_get_transaction_status with this reference_id.",
     }
 

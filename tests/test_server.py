@@ -4,9 +4,15 @@ import asyncio
 from typing import Any
 
 import pytest
+from mtn_momo import NetworkError
 
 from momo_mcp import demo
-from momo_mcp.server import momo_get_balance, momo_request_collection, server
+from momo_mcp.server import (
+    _live_config,
+    momo_get_balance,
+    momo_request_collection,
+    server,
+)
 
 
 def call(name: str, arguments: dict[str, Any]) -> Any:
@@ -22,8 +28,16 @@ def call(name: str, arguments: dict[str, Any]) -> Any:
 def demo_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     demo.reset()
     monkeypatch.setenv("MOMO_MCP_MODE", "demo")
-    monkeypatch.delenv("MOMO_PRODUCT", raising=False)
-    for name in ("MOMO_SUBSCRIPTION_KEY", "MOMO_API_USER", "MOMO_API_KEY"):
+    for name in (
+        "MOMO_PRODUCT",
+        "MOMO_SUBSCRIPTION_KEY",
+        "MOMO_API_USER",
+        "MOMO_API_KEY",
+        "MOMO_TARGET_ENVIRONMENT",
+        "MOMO_BASE_URL",
+        "MOMO_MCP_ALLOW_PRODUCTION",
+        "MOMO_MCP_MAX_AMOUNT",
+    ):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -59,8 +73,9 @@ def test_demo_collection_and_status_round_trip() -> None:
 
     status = call("momo_get_transaction_status", {"reference_id": reference_id})
     assert status["reference_id"] == reference_id
-    assert status["status"] == "PENDING"
+    assert status["status"] == "SUCCESSFUL"
     assert status["amount"] == "100.00"
+    assert "updated_at" in status
 
 
 def test_demo_balance_and_msisdn() -> None:
@@ -100,3 +115,66 @@ def test_collection_requires_collections_product(monkeypatch: pytest.MonkeyPatch
             external_id="invoice-001",
             payer_msisdn="+237650000000",
         )
+
+
+def test_live_refuses_non_sandbox_target(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MOMO_MCP_MODE", "live")
+    monkeypatch.setenv("MOMO_SUBSCRIPTION_KEY", "key")
+    monkeypatch.setenv("MOMO_API_USER", "user")
+    monkeypatch.setenv("MOMO_API_KEY", "secret")
+    monkeypatch.setenv("MOMO_TARGET_ENVIRONMENT", "mtncongo")
+    monkeypatch.setenv("MOMO_BASE_URL", "https://api.momo.example")
+    with pytest.raises(RuntimeError, match="MOMO_MCP_ALLOW_PRODUCTION"):
+        _live_config()
+
+    monkeypatch.setenv("MOMO_MCP_ALLOW_PRODUCTION", "1")
+    assert _live_config().target_environment == "mtncongo"
+
+
+def test_amount_cap_is_enforced(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MOMO_MCP_MAX_AMOUNT", "50.00")
+    with pytest.raises(ValueError, match="MOMO_MCP_MAX_AMOUNT"):
+        momo_request_collection(
+            amount="100.00",
+            currency="EUR",
+            external_id="invoice-001",
+            payer_msisdn="+237650000000",
+        )
+
+
+def test_live_network_error_preserves_reference(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MOMO_MCP_MODE", "live")
+    monkeypatch.setenv("MOMO_SUBSCRIPTION_KEY", "key")
+    monkeypatch.setenv("MOMO_API_USER", "user")
+    monkeypatch.setenv("MOMO_API_KEY", "secret")
+
+    class FailingProduct:
+        def request_to_pay(self, **kwargs: Any) -> None:
+            raise NetworkError("response lost")
+
+    monkeypatch.setattr("momo_mcp.server._live_product", lambda config: FailingProduct())
+    result = momo_request_collection(
+        amount="100.00",
+        currency="EUR",
+        external_id="invoice-001",
+        payer_msisdn="+237650000000",
+    )
+    assert result["status"] == "UNKNOWN"
+    assert result["reference_id"]
+    assert "Do not create another collection" in result["next_step"]
+
+
+def test_live_balance_reports_currency_mismatch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MOMO_MCP_MODE", "live")
+    monkeypatch.setenv("MOMO_SUBSCRIPTION_KEY", "key")
+    monkeypatch.setenv("MOMO_API_USER", "user")
+    monkeypatch.setenv("MOMO_API_KEY", "secret")
+
+    class BalanceProduct:
+        def balance(self) -> dict[str, str]:
+            return {"availableBalance": "1000.00", "currency": "XAF"}
+
+    monkeypatch.setattr("momo_mcp.server._live_product", lambda config: BalanceProduct())
+    result = momo_get_balance(currency="EUR")
+    assert result["requested_currency"] == "EUR"
+    assert result["currency_mismatch"] is True
