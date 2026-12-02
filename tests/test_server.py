@@ -11,6 +11,7 @@ from momo_mcp.server import (
     _live_config,
     momo_get_balance,
     momo_request_collection,
+    momo_verify_transaction,
     server,
 )
 
@@ -81,6 +82,76 @@ def test_demo_collection_and_status_round_trip() -> None:
 def test_demo_balance_and_msisdn() -> None:
     assert call("momo_get_balance", {"currency": "XAF"})["currency"] == "XAF"
     assert call("momo_check_msisdn", {"msisdn": "+237650000000"})["active"] is True
+
+
+def test_demo_verify_transaction_matches() -> None:
+    created = call(
+        "momo_request_collection",
+        {
+            "amount": "100.00",
+            "currency": "EUR",
+            "external_id": "invoice-001",
+            "payer_msisdn": "+237650000000",
+        },
+    )
+    result = call(
+        "momo_verify_transaction",
+        {
+            "reference_id": created["reference_id"],
+            "amount": "100.00",
+            "currency": "eur",
+            "external_id": "invoice-001",
+        },
+    )
+    assert result["verified"] is True
+    assert result["mismatches"] == []
+    assert result["checks"] == {"amount": True, "currency": True, "external_id": True}
+
+
+def test_demo_verify_transaction_reports_mismatches() -> None:
+    created = call(
+        "momo_request_collection",
+        {
+            "amount": "100.00",
+            "currency": "EUR",
+            "external_id": "invoice-001",
+            "payer_msisdn": "+237650000000",
+        },
+    )
+    result = call(
+        "momo_verify_transaction",
+        {
+            "reference_id": created["reference_id"],
+            "amount": "99.00",
+            "currency": "USD",
+            "external_id": "invoice-002",
+        },
+    )
+    assert result["verified"] is False
+    assert result["mismatches"] == ["amount", "currency", "external_id"]
+    assert "Do not deliver" in result["next_step"]
+
+
+def test_pending_transaction_is_not_verified(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "momo_mcp.server.momo_get_transaction_status",
+        lambda reference_id: {
+            "reference_id": reference_id,
+            "status": "PENDING",
+            "amount": "100.00",
+            "currency": "EUR",
+            "external_id": "invoice-001",
+        },
+    )
+    result = momo_verify_transaction(
+        reference_id="ref-001",
+        amount="100.00",
+        currency="EUR",
+        external_id="invoice-001",
+    )
+    assert result["verified"] is False
+    assert result["mismatches"] == []
+    assert "Wait for SUCCESSFUL" in result["next_step"]
 
 
 def test_unknown_demo_reference_is_not_invented() -> None:
