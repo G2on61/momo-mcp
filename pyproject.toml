@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "momo-mcp"
+version = "0.1.0"
+description = "MTN Mobile Money sandbox tools for AI agents, exposed over MCP."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Gedeon ONDELE", email = "gedeon@ondele.fr" }]
+keywords = ["mcp", "mtn", "momo", "mobile-money", "ai-agents", "claude", "cursor"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Libraries",
+]
+dependencies = [
+  "mcp>=2.3,<3",
+  "mtn-momo-collection>=0.1,<0.2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "mypy>=1.14",
+  "pytest>=8.3",
+  "ruff>=0.11",
+]
+
+[project.scripts]
+momo-mcp = "momo_mcp.server:main"
+
+[project.urls]
+Homepage = "https://github.com/G2on61/momo-mcp"
+Repository = "https://github.com/G2on61/momo-mcp"
+Issues = "https://github.com/G2on61/momo-mcp/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/momo_mcp"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/momo_mcp", "tests", "examples", "README.md", "SKILL.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["src", "tests"]

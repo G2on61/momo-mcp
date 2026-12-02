@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "momo": {
+      "command": "uv",
+      "args": ["run", "--directory", "/absolute/path/to/momo-mcp", "momo-mcp"],
+      "env": {
+        "MOMO_MCP_MODE": "demo"
+      }
+    }
+  }
+}

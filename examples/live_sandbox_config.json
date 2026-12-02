@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "momo": {
+      "command": "uv",
+      "args": ["run", "--directory", "/absolute/path/to/momo-mcp", "momo-mcp"],
+      "env": {
+        "MOMO_MCP_MODE": "live",
+        "MOMO_PRODUCT": "collections",
+        "MOMO_TARGET_ENVIRONMENT": "sandbox",
+        "MOMO_SUBSCRIPTION_KEY": "replace-me",
+        "MOMO_API_USER": "replace-me",
+        "MOMO_API_KEY": "replace-me"
+      }
+    }
+  }
+}
