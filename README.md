@@ -31,7 +31,8 @@ sandbox setup. `momo-mcp` exposes a small, safe tool surface so an agent can:
 - read a balance;
 - check whether a number is active;
 - create a sandbox collection request;
-- read a transaction status.
+- read a transaction status;
+- verify the amount, currency and external id before delivering goods.
 
 It is built on top of the published
 [`mtn-momo-collection`](https://pypi.org/project/mtn-momo-collection/) SDK.
@@ -78,6 +79,7 @@ Add this to your MCP client configuration:
 | `momo_check_msisdn` | Checks whether a number is active. |
 | `momo_request_collection` | Creates a collection request and returns a reference id. |
 | `momo_get_transaction_status` | Reads a collection, disbursement or remittance status. |
+| `momo_verify_transaction` | Verifies amount, currency and external id before fulfillment. |
 | `momo_list_demo_transactions` | Lists transactions created in the current demo process. |
 
 ## Demo mode vs live sandbox
@@ -124,6 +126,8 @@ Optional variables:
 - Collection amounts are capped by `MOMO_MCP_MAX_AMOUNT` (default `1000.00`).
 - Secrets are read from environment variables and are never returned by tools.
 - `momo_get_config` reports whether credentials exist, not their values.
+- `momo_verify_transaction` only returns `verified: true` when MTN reports
+  `SUCCESSFUL` and the amount, currency and `external_id` match the expected order.
 - If a live collection request loses its response, the tool returns the original
   `reference_id` with `status: UNKNOWN` and tells the agent to verify that
   reference id instead of creating a second request.

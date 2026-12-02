@@ -106,13 +106,18 @@ def _live_product(config: Config) -> Any:
     return Remittances(config)
 
 
-def _validate_amount(amount: str) -> str:
+def _parse_amount(amount: str) -> Decimal:
     try:
         value = Decimal(str(amount))
     except (InvalidOperation, ValueError) as exc:
         raise ValueError("amount must be a decimal number, for example '100.00'") from exc
     if not value.is_finite() or value <= 0:
         raise ValueError("amount must be a finite number greater than zero")
+    return value
+
+
+def _validate_amount(amount: str) -> str:
+    value = _parse_amount(amount)
     maximum = _max_amount()
     if value > maximum:
         raise ValueError(f"amount exceeds MOMO_MCP_MAX_AMOUNT ({maximum})")
@@ -170,17 +175,22 @@ def momo_list_products() -> list[dict[str, Any]]:
         {
             "name": "collections",
             "description": "Request payments from a payer and read collection status.",
-            "actions": ["request_collection", "get_transaction_status", "get_balance"],
+            "actions": [
+                "request_collection",
+                "get_transaction_status",
+                "verify_transaction",
+                "get_balance",
+            ],
         },
         {
             "name": "disbursements",
             "description": "Read disbursement balance and transfer status.",
-            "actions": ["get_transaction_status", "get_balance"],
+            "actions": ["get_transaction_status", "verify_transaction", "get_balance"],
         },
         {
             "name": "remittances",
             "description": "Read remittance balance and transfer status.",
-            "actions": ["get_transaction_status", "get_balance"],
+            "actions": ["get_transaction_status", "verify_transaction", "get_balance"],
         },
     ]
 
@@ -331,6 +341,58 @@ def momo_get_transaction_status(reference_id: str) -> dict[str, Any]:
     else:
         transaction = Remittances(config).get_transfer(reference_id)
     return _transaction_dict(transaction)
+
+
+@server.tool(
+    description=(
+        "Verify a transaction against the expected amount, currency and external id. "
+        "Call this before delivering goods or marking an order as paid."
+    )
+)
+def momo_verify_transaction(
+    reference_id: str,
+    amount: str,
+    currency: str,
+    external_id: str,
+) -> dict[str, Any]:
+    if not reference_id.strip():
+        raise ValueError("reference_id must not be empty")
+    if not external_id.strip():
+        raise ValueError("external_id must not be empty")
+    expected_amount = _parse_amount(amount)
+    expected_currency = _validate_currency(currency)
+    transaction = momo_get_transaction_status(reference_id)
+
+    try:
+        actual_amount = Decimal(str(transaction.get("amount", "")))
+    except (InvalidOperation, ValueError):
+        actual_amount = None
+    checks = {
+        "amount": actual_amount == expected_amount,
+        "currency": str(transaction.get("currency", "")).upper() == expected_currency,
+        "external_id": transaction.get("external_id") == external_id,
+    }
+    mismatches = [name for name, matches in checks.items() if not matches]
+    status = str(transaction.get("status", "UNKNOWN"))
+    verified = status == "SUCCESSFUL" and not mismatches
+    if verified:
+        next_step = "Transaction verified. Safe to continue the business flow."
+    elif mismatches:
+        next_step = "Do not deliver. Inspect mismatches and the MTN transaction record."
+    else:
+        next_step = "Do not deliver yet. Wait for SUCCESSFUL and verify again."
+    return {
+        **transaction,
+        "verified": verified,
+        "checks": checks,
+        "mismatches": mismatches,
+        "expected": {
+            "amount": str(amount),
+            "currency": expected_currency,
+            "external_id": external_id,
+        },
+        "next_step": next_step,
+    }
 
 
 @server.tool(
