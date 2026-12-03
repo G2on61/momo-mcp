@@ -3,6 +3,7 @@
 [![CI](https://github.com/G2on61/momo-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/G2on61/momo-mcp/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/momo-mcp.svg)](https://pypi.org/project/momo-mcp/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![MTN Mobile Money MCP server](https://mcprush.com/badge/mtn-mobile-money-mcp/card.svg)](https://mcprush.com/to/mtn-mobile-money-mcp?ref=badge)
 
 **MTN Mobile Money sandbox tools for AI agents, over MCP.**
 
